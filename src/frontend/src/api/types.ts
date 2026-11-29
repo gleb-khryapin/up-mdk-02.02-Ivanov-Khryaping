@@ -50,3 +50,17 @@ export interface BoardDetail extends Board {
   columns: BoardColumn[];
   tasks: Task[];
 }
+
+export type TaskAction = "created" | "moved" | "updated" | "deleted";
+
+export interface TaskEvent {
+  id: number;
+  task_id: number;
+  task_title: string;
+  action: TaskAction;
+  field: string | null;
+  old_value: string | null;
+  new_value: string | null;
+  created_at: string;
+  user: User;
+}

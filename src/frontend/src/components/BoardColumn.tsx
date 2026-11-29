@@ -9,9 +9,10 @@ interface Props {
   canDelete: boolean;
   onDelete: (task: Task) => void;
   onAdd: (status: string) => void;
+  onOpen?: (task: Task) => void;
 }
 
-export default function BoardColumn({ column, tasks, canDelete, onDelete, onAdd }: Props) {
+export default function BoardColumn({ column, tasks, canDelete, onDelete, onAdd, onOpen }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: column.status });
   const overLimit = column.wip_limit != null && tasks.length >= column.wip_limit;
 
@@ -49,7 +50,13 @@ export default function BoardColumn({ column, tasks, canDelete, onDelete, onAdd 
       >
         <SortableContext items={tasks.map((t) => t.id)} strategy={verticalListSortingStrategy}>
           {tasks.map((task) => (
-            <TaskCard key={task.id} task={task} canDelete={canDelete} onDelete={onDelete} />
+            <TaskCard
+              key={task.id}
+              task={task}
+              canDelete={canDelete}
+              onDelete={onDelete}
+              onOpen={onOpen}
+            />
           ))}
         </SortableContext>
 

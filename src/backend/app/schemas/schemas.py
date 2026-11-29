@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.models.audit import TaskAction
 from app.models.board import Priority, TaskStatus
 from app.models.user import Role
 
@@ -111,3 +112,18 @@ class ColumnOut(BaseModel):
 class BoardDetail(BoardOut):
     columns: list[ColumnOut]
     tasks: list[TaskOut]
+
+
+# --- журнал действий ---
+class TaskEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    task_id: int
+    task_title: str
+    action: TaskAction
+    field: str | None
+    old_value: str | None
+    new_value: str | None
+    created_at: datetime
+    user: UserOut
