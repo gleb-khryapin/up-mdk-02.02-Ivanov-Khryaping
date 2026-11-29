@@ -100,3 +100,18 @@ def test_presence_counts_two_subscribers(client, board, lead, developer):
         with client.websocket_connect(_socket_url(board, developer["access_token"])) as second:
             assert second.receive_json() == {"type": "presence", "online": 2}
             assert first.receive_json() == {"type": "presence", "online": 2}
+
+
+def test_socket_releases_db_session(client, board, lead, db_session, monkeypatch):
+    """Сессия базы закрывается сразу после проверок, а не держится всё время жизни сокета."""
+    closed = []
+    original_close = db_session.close
+
+    def spy_close():
+        closed.append(True)
+        original_close()
+
+    monkeypatch.setattr(db_session, "close", spy_close)
+    with client.websocket_connect(_socket_url(board, lead["access_token"])) as socket:
+        socket.receive_json()  # presence: соединение уже установлено и ещё открыто
+        assert closed, "сессия должна быть закрыта до окончания соединения"

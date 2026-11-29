@@ -28,9 +28,14 @@ async def board_socket(
     payload = decode_access_token(token) if token else None
     user = db.query(User).filter(User.email == payload["sub"]).first() if payload else None
     if user is None:
+        db.close()
         await websocket.close(code=CLOSE_UNAUTHORIZED)
         return
-    if db.get(Board, board_id) is None:
+    board_exists = db.get(Board, board_id) is not None
+    # Сокет живёт часами, а база нужна только для проверок выше. Без close() каждая
+    # открытая вкладка держала бы соединение из пула до самого отключения.
+    db.close()
+    if not board_exists:
         await websocket.close(code=CLOSE_NOT_FOUND)
         return
 
