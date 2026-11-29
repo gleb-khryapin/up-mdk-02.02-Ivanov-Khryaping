@@ -77,12 +77,11 @@ export const boardApi = {
    */
   moveTask: (boardId: number, taskId: number, status: TaskStatus, beforeId: number | null) =>
     api
-      .patch<Task>(`/boards/${boardId}/tasks/${taskId}/move`, {
-        status,
-        // позиция больше числа карточек ставит задачу в конец колонки
-        position: beforeId === null ? END_OF_COLUMN : 0,
-        before_id: beforeId,
-      })
+      .patch<Task>(
+        `/boards/${boardId}/tasks/${taskId}/move`,
+        // либо «перед задачей», либо позиция; позиция больше числа карточек ставит в конец
+        beforeId === null ? { status, position: END_OF_COLUMN } : { status, before_id: beforeId },
+      )
       .then((r) => r.data),
   deleteTask: (boardId: number, taskId: number) => api.delete(`/boards/${boardId}/tasks/${taskId}`),
   taskHistory: (boardId: number, taskId: number) =>
