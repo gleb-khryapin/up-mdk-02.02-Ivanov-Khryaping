@@ -51,6 +51,7 @@ def test_created_task_is_broadcast(client, board, lead, lead_headers):
             "action": "created",
             "task_id": task["id"],
             "user_id": lead["user"]["id"],
+            "client_id": None,
         }
 
 
@@ -141,3 +142,15 @@ def test_broken_connection_is_dropped_on_broadcast():
     hub._connections[1].add(BrokenSocket())
     asyncio.run(hub.broadcast(1, {"type": "presence", "online": 1}))
     assert hub.online(1) == 0
+
+
+def test_message_carries_client_id_of_the_tab(client, board, lead, lead_headers):
+    """По client_id вкладка отличает свои изменения от изменений того же пользователя в другой вкладке."""
+    with client.websocket_connect(_socket_url(board, lead["access_token"])) as socket:
+        socket.receive_json()  # presence
+        client.post(
+            f"/api/boards/{board['id']}/tasks",
+            json={"title": "Из первой вкладки"},
+            headers={**lead_headers, "X-Client-Id": "tab-1"},
+        )
+        assert socket.receive_json()["client_id"] == "tab-1"

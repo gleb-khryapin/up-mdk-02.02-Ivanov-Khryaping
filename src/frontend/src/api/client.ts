@@ -6,6 +6,14 @@ const api = axios.create({
 });
 
 const TOKEN_KEY = "teamboard_token";
+const END_OF_COLUMN = 1_000_000;
+
+/**
+ * Идентификатор вкладки. Сервер возвращает его в событиях WebSocket, и вкладка
+ * пропускает только свои изменения, а не все изменения своего пользователя.
+ */
+export const CLIENT_ID: string =
+  globalThis.crypto?.randomUUID?.() ?? `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export function setToken(token: string | null) {
   if (token) {
@@ -24,6 +32,7 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  config.headers["X-Client-Id"] = CLIENT_ID;
   return config;
 });
 
@@ -61,9 +70,18 @@ export const boardApi = {
     api.post<Task>(`/boards/${boardId}/tasks`, payload).then((r) => r.data),
   updateTask: (boardId: number, taskId: number, payload: Partial<Task>) =>
     api.patch<Task>(`/boards/${boardId}/tasks/${taskId}`, payload).then((r) => r.data),
-  moveTask: (boardId: number, taskId: number, status: TaskStatus, position: number) =>
+  /**
+   * Перенос карточки. beforeId - задача, перед которой встать: при включённом фильтре
+   * интерфейс видит не все карточки колонки, и только сервер знает точную позицию.
+   * Без beforeId карточка уходит в конец колонки.
+   */
+  moveTask: (boardId: number, taskId: number, status: TaskStatus, beforeId: number | null) =>
     api
-      .patch<Task>(`/boards/${boardId}/tasks/${taskId}/move`, { status, position })
+      .patch<Task>(
+        `/boards/${boardId}/tasks/${taskId}/move`,
+        // либо «перед задачей», либо позиция; позиция больше числа карточек ставит в конец
+        beforeId === null ? { status, position: END_OF_COLUMN } : { status, before_id: beforeId },
+      )
       .then((r) => r.data),
   deleteTask: (boardId: number, taskId: number) => api.delete(`/boards/${boardId}/tasks/${taskId}`),
   taskHistory: (boardId: number, taskId: number) =>

@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import can_edit_task, get_current_user, require_lead
@@ -36,10 +36,45 @@ def _get_board(db: Session, board_id: int) -> Board:
     return board
 
 
-def _notify(background: BackgroundTasks, board_id: int, action: str, task_id: int, user: User) -> None:
+# Вкладка браузера передаёт свой идентификатор, чтобы отличить собственные изменения
+# от изменений того же пользователя в другой вкладке или на другом устройстве.
+ClientId = Header(None, alias="X-Client-Id", max_length=64)
+
+
+def _notify(
+    background: BackgroundTasks,
+    board_id: int,
+    action: str,
+    task_id: int,
+    user: User,
+    client_id: str | None,
+) -> None:
     """Событие уходит подписчикам доски после ответа на запрос, когда изменения уже в базе."""
-    message = {"type": "task_changed", "action": action, "task_id": task_id, "user_id": user.id}
+    message = {
+        "type": "task_changed",
+        "action": action,
+        "task_id": task_id,
+        "user_id": user.id,
+        "client_id": client_id,
+    }
     background.add_task(hub.broadcast, board_id, message)
+
+
+def _position_before(db: Session, board_id: int, task: Task, data: TaskMove) -> int:
+    """Позиция «перед задачей before_id» среди всех карточек колонки, включая скрытые фильтром."""
+    before = db.get(Task, data.before_id)
+    if before is None or before.board_id != board_id or before.status != data.status or before.id == task.id:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "before_id должен указывать на другую задачу в целевой колонке",
+        )
+    column = (
+        db.query(Task)
+        .filter(Task.board_id == board_id, Task.status == data.status, Task.id != task.id)
+        .order_by(Task.position, Task.id)
+        .all()
+    )
+    return [t.id for t in column].index(before.id)
 
 
 def _get_task(db: Session, board_id: int, task_id: int) -> Task:
@@ -98,6 +133,7 @@ def create_task(
     board_id: int,
     data: TaskCreate,
     background: BackgroundTasks,
+    client_id: str | None = ClientId,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -126,7 +162,7 @@ def create_task(
     audit_service.record(db, task, user, TaskAction.CREATED, "status", None, task.status)
     db.commit()
     db.refresh(task)
-    _notify(background, board_id, "created", task.id, user)
+    _notify(background, board_id, "created", task.id, user, client_id)
     return TaskOut.model_validate(task)
 
 
@@ -136,6 +172,7 @@ def update_task(
     task_id: int,
     data: TaskUpdate,
     background: BackgroundTasks,
+    client_id: str | None = ClientId,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -154,7 +191,7 @@ def update_task(
 
     db.commit()
     db.refresh(task)
-    _notify(background, board_id, "updated", task.id, user)
+    _notify(background, board_id, "updated", task.id, user, client_id)
     return TaskOut.model_validate(task)
 
 
@@ -164,6 +201,7 @@ def move_task(
     task_id: int,
     data: TaskMove,
     background: BackgroundTasks,
+    client_id: str | None = ClientId,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -181,17 +219,21 @@ def move_task(
                 "Превышен лимит задач в колонке " + column.title + ": не больше " + str(column.wip_limit),
             )
 
+    target_position = data.position
+    if data.before_id is not None:
+        target_position = _position_before(db, board_id, task, data)
+
     old_status = task.status
     task.status = data.status
-    task.position = data.position
+    task.position = target_position
     db.flush()
     reorder_column(db, board_id, old_status)
-    reorder_column(db, board_id, data.status, moved_task_id=task.id, target_position=data.position)
+    reorder_column(db, board_id, data.status, moved_task_id=task.id, target_position=target_position)
     if old_status != data.status:
         audit_service.record(db, task, user, TaskAction.MOVED, "status", old_status, data.status)
     db.commit()
     db.refresh(task)
-    _notify(background, board_id, "moved", task.id, user)
+    _notify(background, board_id, "moved", task.id, user, client_id)
     return TaskOut.model_validate(task)
 
 
@@ -200,6 +242,7 @@ def delete_task(
     board_id: int,
     task_id: int,
     background: BackgroundTasks,
+    client_id: str | None = ClientId,
     db: Session = Depends(get_db),
     user: User = Depends(require_lead),
 ):
@@ -208,7 +251,7 @@ def delete_task(
     audit_service.record(db, task, user, TaskAction.DELETED, "status", task.status, None)
     db.delete(task)
     db.commit()
-    _notify(background, board_id, "deleted", task_id, user)
+    _notify(background, board_id, "deleted", task_id, user, client_id)
 
 
 @router.get("/{board_id}/tasks/{task_id}/history", response_model=list[TaskEventOut])

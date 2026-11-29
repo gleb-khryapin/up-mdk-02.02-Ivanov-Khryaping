@@ -8,12 +8,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import auth, boards, realtime
 from app.core.config import settings
 from app.core.database import Base, engine
+from app.core.migrations import upgrade_schema
 from app.models import Board, Column, Task, TaskEvent, User  # noqa: F401  - нужны для создания таблиц
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    upgrade_schema(engine)
     yield
 
 

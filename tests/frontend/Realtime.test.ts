@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildSocketUrl } from "../../src/frontend/src/api/socket";
-import { applyMove } from "../../src/frontend/src/components/boardState";
+import { buildSocketUrl, isOwnChange } from "../../src/frontend/src/api/socket";
+import type { BoardMessage } from "../../src/frontend/src/api/socket";
+import { applyMove, dropTarget } from "../../src/frontend/src/components/boardState";
 import type { Task, TaskStatus } from "../../src/frontend/src/api/types";
 
 function task(id: number, status: TaskStatus, position: number): Task {
@@ -66,5 +67,44 @@ describe("Адрес WebSocket", () => {
     expect(buildSocketUrl("https://teamboard.ru/api/", 2, "a b")).toBe(
       "wss://teamboard.ru/ws/boards/2?token=a%20b",
     );
+  });
+});
+
+describe("Свои и чужие изменения", () => {
+  const change = (client_id: string | null): BoardMessage => ({
+    type: "task_changed",
+    action: "created",
+    task_id: 1,
+    user_id: 1,
+    client_id,
+  });
+
+  it("пропускает только изменения из этой же вкладки", () => {
+    expect(isOwnChange(change("tab-1"), "tab-1")).toBe(true);
+  });
+
+  it("обрабатывает изменения того же пользователя из другой вкладки", () => {
+    expect(isOwnChange(change("tab-2"), "tab-1")).toBe(false);
+    expect(isOwnChange(change(null), "tab-1")).toBe(false);
+  });
+
+  it("не считает своим сообщение о присутствии", () => {
+    expect(isOwnChange({ type: "presence", online: 2 }, "tab-1")).toBe(false);
+  });
+});
+
+describe("Куда бросили карточку", () => {
+  const board = [task(1, "todo", 0), task(2, "todo", 1), task(3, "review", 0)];
+
+  it("при броске на карточку передаёт её id, а не только позицию", () => {
+    expect(dropTarget(board, 3, 2)).toEqual({ status: "todo", position: 1, beforeId: 2 });
+  });
+
+  it("при броске на свободное место ставит в конец колонки", () => {
+    expect(dropTarget(board, 3, "todo")).toEqual({ status: "todo", position: 2, beforeId: null });
+  });
+
+  it("ничего не делает, если карточку отпустили на ней самой", () => {
+    expect(dropTarget(board, 2, 2)).toBeNull();
   });
 });
