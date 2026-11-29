@@ -18,9 +18,10 @@ interface Props {
   task: Task;
   canDelete: boolean;
   onDelete: (task: Task) => void;
+  onOpen?: (task: Task) => void;
 }
 
-export default function TaskCard({ task, canDelete, onDelete }: Props) {
+export default function TaskCard({ task, canDelete, onDelete, onOpen }: Props) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
   });
@@ -48,7 +49,17 @@ export default function TaskCard({ task, canDelete, onDelete }: Props) {
           ⠿
         </button>
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium leading-snug">{task.title}</p>
+          {onOpen ? (
+            <button
+              type="button"
+              onClick={() => onOpen(task)}
+              className="text-left text-sm font-medium leading-snug hover:text-accent"
+            >
+              {task.title}
+            </button>
+          ) : (
+            <p className="text-sm font-medium leading-snug">{task.title}</p>
+          )}
 
           {task.description && (
             <p className="text-xs text-slate-500 mt-1 line-clamp-2">{task.description}</p>

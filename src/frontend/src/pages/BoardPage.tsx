@@ -3,9 +3,10 @@ import type { DragEndEvent } from "@dnd-kit/core";
 import { useCallback, useEffect, useState } from "react";
 import { authApi, boardApi } from "../api/client";
 import BoardColumn from "../components/BoardColumn";
+import HistoryList from "../components/HistoryList";
 import TaskDialog from "../components/TaskDialog";
 import { useAuth } from "../context/AuthContext";
-import type { BoardDetail, Task, TaskStatus, User } from "../api/types";
+import type { BoardDetail, Task, TaskEvent, TaskStatus, User } from "../api/types";
 
 export default function BoardPage() {
   const { user, logout } = useAuth();
@@ -14,6 +15,8 @@ export default function BoardPage() {
   const [dialogStatus, setDialogStatus] = useState<TaskStatus | null>(null);
   const [notice, setNotice] = useState("");
   const [onlyMine, setOnlyMine] = useState(false);
+  const [editing, setEditing] = useState<{ task: Task; history: TaskEvent[] } | null>(null);
+  const [journal, setJournal] = useState<TaskEvent[] | null>(null);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -75,6 +78,21 @@ export default function BoardPage() {
     }
   }
 
+  async function openTask(task: Task) {
+    if (!board) return;
+    const history = await boardApi.taskHistory(board.id, task.id).catch(() => []);
+    setEditing({ task, history });
+  }
+
+  async function openJournal() {
+    if (!board) return;
+    try {
+      setJournal(await boardApi.boardHistory(board.id));
+    } catch {
+      showNotice("Не удалось загрузить журнал действий");
+    }
+  }
+
   async function handleDelete(task: Task) {
     if (!board || !window.confirm(`Удалить задачу «${task.title}»?`)) return;
     try {
@@ -104,6 +122,12 @@ export default function BoardPage() {
         </div>
 
         <div className="flex items-center gap-4">
+          <button
+            onClick={openJournal}
+            className="text-sm px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200"
+          >
+            Журнал
+          </button>
           <label className="flex items-center gap-2 text-sm text-slate-600">
             <input
               type="checkbox"
@@ -143,6 +167,7 @@ export default function BoardPage() {
                 canDelete={user?.role === "lead"}
                 onDelete={handleDelete}
                 onAdd={(status) => setDialogStatus(status as TaskStatus)}
+                onOpen={openTask}
               />
             ))}
           </div>
@@ -161,6 +186,44 @@ export default function BoardPage() {
             setBoard(await boardApi.detail(board.id));
           }}
         />
+      )}
+
+      {editing && user && (
+        <TaskDialog
+          key={editing.task.id}
+          status={editing.task.status}
+          task={editing.task}
+          history={editing.history}
+          columns={board.columns}
+          users={users}
+          isLead={user.role === "lead"}
+          currentUserId={user.id}
+          onClose={() => setEditing(null)}
+          onSubmit={async (payload) => {
+            await boardApi.updateTask(board.id, editing.task.id, payload as Partial<Task>);
+            setBoard(await boardApi.detail(board.id));
+          }}
+        />
+      )}
+
+      {journal && (
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 px-4">
+          <div className="bg-white rounded-xl w-full max-w-lg p-6 shadow-lg max-h-[80vh] flex flex-col">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold">Журнал действий</h3>
+              <button
+                onClick={() => setJournal(null)}
+                className="text-slate-400 hover:text-slate-600"
+                aria-label="Закрыть журнал"
+              >
+                ×
+              </button>
+            </div>
+            <div className="overflow-y-auto">
+              <HistoryList events={journal} columns={board.columns} users={users} showTaskTitle />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

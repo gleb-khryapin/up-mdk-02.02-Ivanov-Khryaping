@@ -1,5 +1,5 @@
 import axios from "axios";
-import type { AuthResponse, BoardDetail, Task, TaskStatus, User } from "./types";
+import type { AuthResponse, BoardDetail, Task, TaskEvent, TaskStatus, User } from "./types";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api",
@@ -62,6 +62,10 @@ export const boardApi = {
       .patch<Task>(`/boards/${boardId}/tasks/${taskId}/move`, { status, position })
       .then((r) => r.data),
   deleteTask: (boardId: number, taskId: number) => api.delete(`/boards/${boardId}/tasks/${taskId}`),
+  taskHistory: (boardId: number, taskId: number) =>
+    api.get<TaskEvent[]>(`/boards/${boardId}/tasks/${taskId}/history`).then((r) => r.data),
+  boardHistory: (boardId: number) =>
+    api.get<TaskEvent[]>(`/boards/${boardId}/history`).then((r) => r.data),
 };
 
 export default api;
