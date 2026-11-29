@@ -8,7 +8,17 @@ from app.models.user import User
 
 # Поля, изменение которых попадает в журнал. Позиция внутри колонки не пишется:
 # это порядок карточек, а не действие с задачей.
-TRACKED_FIELDS = ("title", "description", "status", "priority", "assignee_id", "branch", "estimate_hours")
+TRACKED_FIELDS = (
+    "title",
+    "description",
+    "status",
+    "priority",
+    "assignee_id",
+    "branch",
+    "estimate_hours",
+    "labels",
+    "due_date",
+)
 
 
 def _as_text(value) -> str | None:
@@ -16,6 +26,8 @@ def _as_text(value) -> str | None:
         return None
     if hasattr(value, "value"):
         return str(value.value)
+    if isinstance(value, list):
+        return ", ".join(value)[:255]
     return str(value)[:255]
 
 
@@ -53,4 +65,9 @@ def record_changes(db: Session, task: Task, user: User, before: dict) -> None:
 
 
 def snapshot(task: Task) -> dict:
-    return {field: getattr(task, field) for field in TRACKED_FIELDS}
+    # список меток копируется, иначе «до» и «после» будут одним и тем же объектом
+    return {field: _copy(getattr(task, field)) for field in TRACKED_FIELDS}
+
+
+def _copy(value):
+    return list(value) if isinstance(value, list) else value

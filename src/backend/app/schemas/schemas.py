@@ -1,8 +1,8 @@
 """Схемы запросов и ответов. Pydantic проверяет данные до попадания в бизнес-логику."""
 
-from datetime import datetime
+from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models.audit import TaskAction
 from app.models.board import Priority, TaskStatus
@@ -38,6 +38,28 @@ class Token(BaseModel):
 
 
 # --- задачи ---
+MAX_LABELS = 5
+MAX_LABEL_LENGTH = 30
+
+
+def normalize_labels(labels: list[str] | None) -> list[str] | None:
+    """Метки без пробелов по краям, в нижнем регистре и без повторов."""
+    if labels is None:
+        return None
+    result: list[str] = []
+    for raw in labels:
+        label = raw.strip().lower()
+        if not label:
+            continue
+        if len(label) > MAX_LABEL_LENGTH:
+            raise ValueError(f"Метка длиннее {MAX_LABEL_LENGTH} символов")
+        if label not in result:
+            result.append(label)
+    if len(result) > MAX_LABELS:
+        raise ValueError(f"Не больше {MAX_LABELS} меток у задачи")
+    return result
+
+
 class TaskCreate(BaseModel):
     title: str = Field(min_length=3, max_length=255)
     description: str = ""
@@ -46,6 +68,10 @@ class TaskCreate(BaseModel):
     assignee_id: int | None = None
     branch: str | None = Field(default=None, max_length=255)
     estimate_hours: float | None = Field(default=None, ge=0, le=1000)
+    labels: list[str] = []
+    due_date: date | None = None
+
+    _labels = field_validator("labels")(normalize_labels)
 
 
 class TaskUpdate(BaseModel):
@@ -57,6 +83,10 @@ class TaskUpdate(BaseModel):
     branch: str | None = None
     estimate_hours: float | None = Field(default=None, ge=0, le=1000)
     position: int | None = None
+    labels: list[str] | None = None
+    due_date: date | None = None
+
+    _labels = field_validator("labels")(normalize_labels)
 
 
 class TaskMove(BaseModel):
@@ -80,6 +110,8 @@ class TaskOut(BaseModel):
     assignee_id: int | None
     branch: str | None
     estimate_hours: float | None
+    labels: list[str] = []
+    due_date: date | None = None
     created_at: datetime
     updated_at: datetime
     assignee: UserOut | None = None
@@ -112,6 +144,7 @@ class ColumnOut(BaseModel):
 class BoardDetail(BoardOut):
     columns: list[ColumnOut]
     tasks: list[TaskOut]
+    labels: list[str] = []
 
 
 # --- журнал действий ---

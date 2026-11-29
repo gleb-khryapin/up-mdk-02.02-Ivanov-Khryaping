@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { BoardColumn, Priority, Task, TaskEvent, TaskStatus, User } from "../api/types";
 import HistoryList from "./HistoryList";
+import { parseLabels } from "./dueDate";
 
 interface Props {
   status: TaskStatus;
@@ -38,6 +39,8 @@ export default function TaskDialog({
   );
   const [branch, setBranch] = useState(task?.branch ?? "");
   const [estimate, setEstimate] = useState(task?.estimate_hours?.toString() ?? "");
+  const [labels, setLabels] = useState((task?.labels ?? []).join(", "));
+  const [dueDate, setDueDate] = useState(task?.due_date ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -58,6 +61,8 @@ export default function TaskDialog({
         assignee_id: assigneeId === "" ? null : Number(assigneeId),
         branch: branch.trim() || null,
         estimate_hours: estimate ? Number(estimate) : null,
+        labels: parseLabels(labels),
+        due_date: dueDate || null,
       });
       onClose();
     } catch (err: any) {
@@ -178,8 +183,35 @@ export default function TaskDialog({
               value={branch}
               onChange={(e) => setBranch(e.target.value)}
               placeholder="feature/12-task-name"
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 mb-4 font-mono text-sm"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 mb-3 font-mono text-sm"
             />
+
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              <div>
+                <label htmlFor="task-labels" className="block text-sm text-slate-600 mb-1">
+                  Метки через запятую
+                </label>
+                <input
+                  id="task-labels"
+                  value={labels}
+                  onChange={(e) => setLabels(e.target.value)}
+                  placeholder="api, срочно"
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2"
+                />
+              </div>
+              <div>
+                <label htmlFor="task-due" className="block text-sm text-slate-600 mb-1">
+                  Срок
+                </label>
+                <input
+                  id="task-due"
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="w-full border border-slate-200 rounded-lg px-3 py-2"
+                />
+              </div>
+            </div>
           </>
         )}
 
