@@ -14,6 +14,6 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: "./src/test/setup.ts",
-    include: [posixRoot + "/tests/frontend/**/*.test.tsx"],
+    include: [posixRoot + "/tests/frontend/**/*.test.{ts,tsx}"],
   },
 });

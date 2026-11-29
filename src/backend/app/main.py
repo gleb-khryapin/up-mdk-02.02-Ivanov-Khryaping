@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, boards
+from app.api import auth, boards, realtime
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.models import Board, Column, Task, TaskEvent, User  # noqa: F401  - нужны для создания таблиц
@@ -34,6 +34,7 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(boards.router, prefix="/api")
+app.include_router(realtime.router)
 
 
 @app.get("/api/health", tags=["Служебные"])
