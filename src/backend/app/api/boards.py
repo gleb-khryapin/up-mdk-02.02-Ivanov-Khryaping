@@ -1,6 +1,6 @@
 """Доски и задачи."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import can_edit_task, get_current_user, require_lead
@@ -201,7 +201,7 @@ def task_history(
 @router.get("/{board_id}/history", response_model=list[TaskEventOut])
 def board_history(
     board_id: int,
-    limit: int = 50,
+    limit: int = Query(50, ge=1, le=200, description="сколько последних событий вернуть"),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
