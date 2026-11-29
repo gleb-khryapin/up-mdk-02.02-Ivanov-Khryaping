@@ -27,6 +27,8 @@ export interface Task {
   assignee_id: number | null;
   branch: string | null;
   estimate_hours: number | null;
+  labels: string[];
+  due_date: string | null;
   created_at: string;
   updated_at: string;
   assignee: User | null;
@@ -49,6 +51,7 @@ export interface Board {
 export interface BoardDetail extends Board {
   columns: BoardColumn[];
   tasks: Task[];
+  labels: string[];
 }
 
 export type TaskAction = "created" | "moved" | "updated" | "deleted";

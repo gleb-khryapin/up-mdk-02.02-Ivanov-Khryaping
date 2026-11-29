@@ -1,6 +1,14 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Task } from "../api/types";
+import { dueState, formatDue } from "./dueDate";
+
+const DUE_STYLE: Record<string, string> = {
+  overdue: "bg-red-600 text-white",
+  today: "bg-orange-100 text-orange-700",
+  soon: "bg-sky-50 text-sky-700",
+  later: "bg-slate-100 text-slate-500",
+};
 
 const PRIORITY_STYLE: Record<string, string> = {
   low: "bg-slate-100 text-slate-600",
@@ -69,6 +77,23 @@ export default function TaskCard({ task, canDelete, onDelete, onOpen }: Props) {
             <span className={`text-[11px] px-1.5 py-0.5 rounded ${PRIORITY_STYLE[task.priority]}`}>
               {PRIORITY_LABEL[task.priority]}
             </span>
+            {(task.labels ?? []).map((label) => (
+              <span
+                key={label}
+                className="text-[11px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700"
+              >
+                #{label}
+              </span>
+            ))}
+            {task.due_date && (
+              <span
+                className={`text-[11px] px-1.5 py-0.5 rounded ${DUE_STYLE[dueState(task, new Date())]}`}
+                title={dueState(task, new Date()) === "overdue" ? "Срок прошёл" : "Срок"}
+              >
+                {dueState(task, new Date()) === "overdue" ? "просрочено " : "до "}
+                {formatDue(task.due_date)}
+              </span>
+            )}
             {task.branch && (
               <span className="text-[11px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 font-mono">
                 {task.branch}

@@ -18,6 +18,8 @@ const task: Task = {
   assignee_id: 2,
   branch: "feature/auth-jwt",
   estimate_hours: 4,
+  labels: [],
+  due_date: null,
   created_at: "2026-10-28T10:00:00Z",
   updated_at: "2026-10-28T10:00:00Z",
   assignee: { id: 2, email: "dev@teamboard.ru", full_name: "Иванов В. В.", role: "developer" },

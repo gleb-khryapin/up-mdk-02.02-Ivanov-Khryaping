@@ -50,7 +50,11 @@ export const authApi = {
 
 export const boardApi = {
   list: () => api.get("/boards").then((r) => r.data),
-  detail: (id: number) => api.get<BoardDetail>(`/boards/${id}`).then((r) => r.data),
+  detail: (id: number, filters: Record<string, string> = {}) => {
+    // пустые значения фильтров не отправляются, чтобы сервер не принял их за условие
+    const params = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ""));
+    return api.get<BoardDetail>(`/boards/${id}`, { params }).then((r) => r.data);
+  },
   create: (title: string, description = "") =>
     api.post("/boards", { title, description }).then((r) => r.data),
   createTask: (boardId: number, payload: Partial<Task>) =>

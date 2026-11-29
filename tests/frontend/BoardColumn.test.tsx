@@ -24,6 +24,8 @@ function makeTask(id: number): Task {
     assignee_id: null,
     branch: null,
     estimate_hours: null,
+    labels: [],
+    due_date: null,
     created_at: "2026-10-28T10:00:00Z",
     updated_at: "2026-10-28T10:00:00Z",
     assignee: null,

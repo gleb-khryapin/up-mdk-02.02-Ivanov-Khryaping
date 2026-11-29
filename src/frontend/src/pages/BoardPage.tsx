@@ -3,6 +3,8 @@ import type { DragEndEvent } from "@dnd-kit/core";
 import { useCallback, useEffect, useState } from "react";
 import { authApi, boardApi } from "../api/client";
 import BoardColumn from "../components/BoardColumn";
+import FilterBar, { EMPTY_FILTERS } from "../components/FilterBar";
+import type { BoardFilters } from "../components/FilterBar";
 import HistoryList from "../components/HistoryList";
 import TaskDialog from "../components/TaskDialog";
 import { useAuth } from "../context/AuthContext";
@@ -10,33 +12,45 @@ import type { BoardDetail, Task, TaskEvent, TaskStatus, User } from "../api/type
 
 export default function BoardPage() {
   const { user, logout } = useAuth();
+  const [boardId, setBoardId] = useState<number | null>(null);
   const [board, setBoard] = useState<BoardDetail | null>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [dialogStatus, setDialogStatus] = useState<TaskStatus | null>(null);
   const [notice, setNotice] = useState("");
-  const [onlyMine, setOnlyMine] = useState(false);
+  const [filters, setFilters] = useState<BoardFilters>(EMPTY_FILTERS);
   const [editing, setEditing] = useState<{ task: Task; history: TaskEvent[] } | null>(null);
   const [journal, setJournal] = useState<TaskEvent[] | null>(null);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
-  const load = useCallback(async () => {
+  const findBoard = useCallback(async () => {
     const boards = await boardApi.list();
     if (boards.length === 0) {
       const created = await boardApi.create("Доска команды", "Учебная практика УП.02");
-      setBoard(await boardApi.detail(created.id));
-      return;
+      return created.id as number;
     }
-    setBoard(await boardApi.detail(boards[0].id));
+    return boards[0].id as number;
   }, []);
 
   useEffect(() => {
-    load().catch(() => setNotice("Не удалось загрузить доску"));
+    findBoard()
+      .then(setBoardId)
+      .catch(() => setNotice("Не удалось загрузить доску"));
     authApi
       .users()
       .then(setUsers)
       .catch(() => undefined);
-  }, [load]);
+  }, [findBoard]);
+
+  /** Перечитывает доску с текущими фильтрами. */
+  const reload = useCallback(async () => {
+    if (boardId === null) return;
+    setBoard(await boardApi.detail(boardId, { ...filters }));
+  }, [boardId, filters]);
+
+  useEffect(() => {
+    reload().catch(() => setNotice("Не удалось загрузить доску"));
+  }, [reload]);
 
   function showNotice(text: string) {
     setNotice(text);
@@ -70,7 +84,7 @@ export default function BoardPage() {
 
     try {
       await boardApi.moveTask(board.id, taskId, targetStatus, Math.max(0, position));
-      setBoard(await boardApi.detail(board.id));
+      await reload();
     } catch (err: any) {
       setBoard(previous);
       const detail = err?.response?.data?.detail;
@@ -97,7 +111,7 @@ export default function BoardPage() {
     if (!board || !window.confirm(`Удалить задачу «${task.title}»?`)) return;
     try {
       await boardApi.deleteTask(board.id, task.id);
-      setBoard(await boardApi.detail(board.id));
+      await reload();
     } catch {
       showNotice("Удалять задачи может только тимлид");
     }
@@ -108,10 +122,6 @@ export default function BoardPage() {
       <div className="min-h-screen grid place-items-center text-slate-400">Загрузка доски...</div>
     );
   }
-
-  const visibleTasks = onlyMine
-    ? board.tasks.filter((t) => t.assignee_id === user?.id)
-    : board.tasks;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -128,14 +138,6 @@ export default function BoardPage() {
           >
             Журнал
           </button>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            <input
-              type="checkbox"
-              checked={onlyMine}
-              onChange={(e) => setOnlyMine(e.target.checked)}
-            />
-            только мои задачи
-          </label>
           <div className="text-right">
             <p className="text-sm font-medium">{user?.full_name}</p>
             <p className="text-xs text-slate-400">
@@ -147,6 +149,16 @@ export default function BoardPage() {
           </button>
         </div>
       </header>
+
+      {user && (
+        <FilterBar
+          filters={filters}
+          users={users}
+          labels={board.labels}
+          currentUserId={user.id}
+          onChange={setFilters}
+        />
+      )}
 
       {notice && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-800 text-sm px-6 py-2">
@@ -161,7 +173,7 @@ export default function BoardPage() {
               <BoardColumn
                 key={column.status}
                 column={column}
-                tasks={visibleTasks
+                tasks={board.tasks
                   .filter((t) => t.status === column.status)
                   .sort((a, b) => a.position - b.position)}
                 canDelete={user?.role === "lead"}
@@ -183,7 +195,7 @@ export default function BoardPage() {
           onClose={() => setDialogStatus(null)}
           onSubmit={async (payload) => {
             await boardApi.createTask(board.id, payload as Partial<Task>);
-            setBoard(await boardApi.detail(board.id));
+            await reload();
           }}
         />
       )}
@@ -201,7 +213,7 @@ export default function BoardPage() {
           onClose={() => setEditing(null)}
           onSubmit={async (payload) => {
             await boardApi.updateTask(board.id, editing.task.id, payload as Partial<Task>);
-            setBoard(await boardApi.detail(board.id));
+            await reload();
           }}
         />
       )}

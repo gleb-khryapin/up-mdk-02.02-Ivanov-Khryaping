@@ -1,4 +1,5 @@
 import type { BoardColumn, TaskEvent, User } from "../api/types";
+import { formatDue } from "./dueDate";
 
 const FIELD_LABEL: Record<string, string> = {
   title: "название",
@@ -7,6 +8,8 @@ const FIELD_LABEL: Record<string, string> = {
   assignee_id: "исполнителя",
   branch: "ветку",
   estimate_hours: "оценку",
+  labels: "метки",
+  due_date: "срок",
 };
 
 const PRIORITY_LABEL: Record<string, string> = {
@@ -31,6 +34,7 @@ function readable(field: string | null, value: string | null, lookup: Lookup): s
     return lookup.users.find((u) => String(u.id) === value)?.full_name ?? `участник #${value}`;
   }
   if (field === "estimate_hours") return `${value} ч`;
+  if (field === "due_date") return formatDue(value);
   return value;
 }
 
