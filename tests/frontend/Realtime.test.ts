@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildSocketUrl } from "../../src/frontend/src/api/socket";
+import { buildSocketUrl, isOwnChange } from "../../src/frontend/src/api/socket";
+import type { BoardMessage } from "../../src/frontend/src/api/socket";
 import { applyMove } from "../../src/frontend/src/components/boardState";
 import type { Task, TaskStatus } from "../../src/frontend/src/api/types";
 
@@ -66,5 +67,28 @@ describe("Адрес WebSocket", () => {
     expect(buildSocketUrl("https://teamboard.ru/api/", 2, "a b")).toBe(
       "wss://teamboard.ru/ws/boards/2?token=a%20b",
     );
+  });
+});
+
+describe("Свои и чужие изменения", () => {
+  const change = (client_id: string | null): BoardMessage => ({
+    type: "task_changed",
+    action: "created",
+    task_id: 1,
+    user_id: 1,
+    client_id,
+  });
+
+  it("пропускает только изменения из этой же вкладки", () => {
+    expect(isOwnChange(change("tab-1"), "tab-1")).toBe(true);
+  });
+
+  it("обрабатывает изменения того же пользователя из другой вкладки", () => {
+    expect(isOwnChange(change("tab-2"), "tab-1")).toBe(false);
+    expect(isOwnChange(change(null), "tab-1")).toBe(false);
+  });
+
+  it("не считает своим сообщение о присутствии", () => {
+    expect(isOwnChange({ type: "presence", online: 2 }, "tab-1")).toBe(false);
   });
 });

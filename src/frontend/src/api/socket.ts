@@ -7,7 +7,13 @@ export type BoardMessage =
       action: "created" | "updated" | "moved" | "deleted";
       task_id: number;
       user_id: number;
+      client_id: string | null;
     };
+
+/** Изменение сделано в этой самой вкладке и уже есть на экране. */
+export function isOwnChange(message: BoardMessage, clientId: string): boolean {
+  return message.type === "task_changed" && message.client_id === clientId;
+}
 
 const API_URL: string = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api";
 const PING_MS = 25_000;

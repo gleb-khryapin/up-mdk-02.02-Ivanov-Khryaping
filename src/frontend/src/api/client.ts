@@ -7,6 +7,13 @@ const api = axios.create({
 
 const TOKEN_KEY = "teamboard_token";
 
+/**
+ * Идентификатор вкладки. Сервер возвращает его в событиях WebSocket, и вкладка
+ * пропускает только свои изменения, а не все изменения своего пользователя.
+ */
+export const CLIENT_ID: string =
+  globalThis.crypto?.randomUUID?.() ?? `tab-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
 export function setToken(token: string | null) {
   if (token) {
     localStorage.setItem(TOKEN_KEY, token);
@@ -24,6 +31,7 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  config.headers["X-Client-Id"] = CLIENT_ID;
   return config;
 });
 

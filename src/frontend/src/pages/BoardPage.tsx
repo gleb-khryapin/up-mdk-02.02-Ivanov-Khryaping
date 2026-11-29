@@ -1,8 +1,8 @@
 import { DndContext, PointerSensor, closestCorners, useSensor, useSensors } from "@dnd-kit/core";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { useCallback, useEffect, useState } from "react";
-import { authApi, boardApi, getToken } from "../api/client";
-import { useBoardSocket } from "../api/socket";
+import { authApi, boardApi, CLIENT_ID, getToken } from "../api/client";
+import { isOwnChange, useBoardSocket } from "../api/socket";
 import type { BoardMessage } from "../api/socket";
 import BoardColumn from "../components/BoardColumn";
 import { applyMove } from "../components/boardState";
@@ -73,9 +73,11 @@ export default function BoardPage() {
       setOnline(message.online);
       return;
     }
-    // свои действия уже применены на экране, перечитываем доску только по чужим
-    if (message.user_id === user?.id) return;
+    // изменения из этой вкладки уже на экране; из других вкладок того же
+    // пользователя доску перечитываем, но уведомление о «своём» действии не нужно
+    if (isOwnChange(message, CLIENT_ID)) return;
     reload().catch(() => undefined);
+    if (message.user_id === user?.id) return;
     const author = users.find((u) => u.id === message.user_id)?.full_name ?? "Участник";
     showNotice(`${author} ${ACTION_TEXT[message.action]} #${message.task_id}`);
   }
