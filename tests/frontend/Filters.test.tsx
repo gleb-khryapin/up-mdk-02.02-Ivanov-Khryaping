@@ -3,7 +3,8 @@ import { SortableContext } from "@dnd-kit/sortable";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import FilterBar, { EMPTY_FILTERS } from "../../src/frontend/src/components/FilterBar";
+import FilterBar from "../../src/frontend/src/components/FilterBar";
+import { EMPTY_FILTERS } from "../../src/frontend/src/components/filters";
 import TaskCard from "../../src/frontend/src/components/TaskCard";
 import { dueState, parseLabels } from "../../src/frontend/src/components/dueDate";
 import type { Task, User } from "../../src/frontend/src/api/types";
@@ -57,7 +58,7 @@ describe("Карточка с метками и сроком", () => {
     render(
       <DndContext>
         <SortableContext items={[task.id]}>
-          <TaskCard task={task} canDelete={false} onDelete={vi.fn()} />
+          <TaskCard task={task} canDelete={false} onDelete={vi.fn()} today={today} />
         </SortableContext>
       </DndContext>,
     );
