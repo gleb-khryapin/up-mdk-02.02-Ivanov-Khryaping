@@ -1,6 +1,8 @@
 """Доски и задачи."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import date
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import can_edit_task, get_current_user, require_lead
@@ -21,6 +23,7 @@ from app.schemas.schemas import (
 )
 from app.services import audit_service
 from app.services.board_service import create_default_columns, next_position, reorder_column
+from app.services.task_filter import DueFilter, collect_labels, filter_tasks
 
 router = APIRouter(prefix="/boards", tags=["Доски"])
 
@@ -57,11 +60,19 @@ def create_board(data: BoardCreate, db: Session = Depends(get_db), user: User = 
 
 
 @router.get("/{board_id}", response_model=BoardDetail)
-def get_board(board_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
-    """Доска со всеми колонками и задачами - основной запрос интерфейса."""
+def get_board(
+    board_id: int,
+    assignee: str | None = Query(None, description="id исполнителя или none - без исполнителя"),
+    label: str | None = Query(None, description="метка задачи"),
+    due: DueFilter | None = Query(None, description="срок: overdue, today, week, none"),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """Доска с колонками и задачами - основной запрос интерфейса. Параметры сужают список задач."""
     board = _get_board(db, board_id)
     columns = db.query(Column).filter(Column.board_id == board_id).order_by(Column.position).all()
-    tasks = db.query(Task).filter(Task.board_id == board_id).order_by(Task.status, Task.position).all()
+    all_tasks = db.query(Task).filter(Task.board_id == board_id).order_by(Task.status, Task.position).all()
+    tasks = filter_tasks(all_tasks, date.today(), assignee=assignee, label=label, due=due)
     return BoardDetail(
         id=board.id,
         title=board.title,
@@ -69,6 +80,7 @@ def get_board(board_id: int, db: Session = Depends(get_db), _: User = Depends(ge
         owner_id=board.owner_id,
         columns=[ColumnOut.model_validate(c) for c in columns],
         tasks=[TaskOut.model_validate(t) for t in tasks],
+        labels=collect_labels(all_tasks),
     )
 
 
@@ -94,6 +106,8 @@ def create_task(
         assignee_id=data.assignee_id,
         branch=data.branch,
         estimate_hours=data.estimate_hours,
+        labels=data.labels,
+        due_date=data.due_date,
         author_id=user.id,
         position=next_position(db, board_id, data.status),
     )
