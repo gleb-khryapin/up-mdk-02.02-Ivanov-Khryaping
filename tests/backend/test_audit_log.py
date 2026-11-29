@@ -1,5 +1,7 @@
 """Журнал действий: история перемещений и изменений задач."""
 
+from sqlalchemy import inspect
+
 
 def _create(client, board, headers, title="Задача для журнала", **extra):
     response = client.post(
@@ -110,3 +112,28 @@ def test_history_requires_authorization(client, board, lead_headers):
 
 def test_history_of_missing_task_returns_404(client, board, lead_headers):
     assert client.get(f"/api/boards/{board['id']}/tasks/999/history", headers=lead_headers).status_code == 404
+
+
+def test_board_history_limit_is_bounded(client, board, lead_headers):
+    for value in (0, -1, 201):
+        response = client.get(
+            f"/api/boards/{board['id']}/history", params={"limit": value}, headers=lead_headers
+        )
+        assert response.status_code == 422, value
+
+
+def test_board_history_respects_limit(client, board, lead_headers):
+    for number in range(3):
+        _create(client, board, lead_headers, f"Задача {number}")
+    events = client.get(
+        f"/api/boards/{board['id']}/history", params={"limit": 2}, headers=lead_headers
+    ).json()
+    assert len(events) == 2
+
+
+def test_events_have_composite_index(db_session):
+    """История задачи выбирается по доске и задаче - для этого нужен составной индекс."""
+    indexes = inspect(db_session.get_bind()).get_indexes("task_events")
+    assert {"name": "ix_task_events_board_task", "column_names": ["board_id", "task_id"]} in [
+        {"name": index["name"], "column_names": index["column_names"]} for index in indexes
+    ]

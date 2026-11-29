@@ -116,3 +116,10 @@ def test_label_change_is_recorded_in_history(client, board, lead_headers):
     assert history[0]["field"] == "labels"
     assert history[0]["old_value"] == "api"
     assert history[0]["new_value"] == "api, ui"
+
+
+def test_unknown_assignee_filter_rejected(client, board, lead_headers):
+    """Нечисловой исполнитель - ошибка запроса, а не пустая доска."""
+    for value in ("abc", "1; drop", "-1"):
+        response = client.get(f"/api/boards/{board['id']}", params={"assignee": value}, headers=lead_headers)
+        assert response.status_code == 422, value

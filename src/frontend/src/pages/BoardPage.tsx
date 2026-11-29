@@ -6,8 +6,9 @@ import { useBoardSocket } from "../api/socket";
 import type { BoardMessage } from "../api/socket";
 import BoardColumn from "../components/BoardColumn";
 import { applyMove } from "../components/boardState";
-import FilterBar, { EMPTY_FILTERS } from "../components/FilterBar";
-import type { BoardFilters } from "../components/FilterBar";
+import FilterBar from "../components/FilterBar";
+import { EMPTY_FILTERS } from "../components/filters";
+import type { BoardFilters } from "../components/filters";
 import HistoryList from "../components/HistoryList";
 import TaskDialog from "../components/TaskDialog";
 import { useAuth } from "../context/AuthContext";
@@ -21,6 +22,8 @@ export default function BoardPage() {
   const [dialogStatus, setDialogStatus] = useState<TaskStatus | null>(null);
   const [notice, setNotice] = useState("");
   const [filters, setFilters] = useState<BoardFilters>(EMPTY_FILTERS);
+  // дата для подсветки сроков фиксируется при открытии доски
+  const [today] = useState(() => new Date());
   const [editing, setEditing] = useState<{ task: Task; history: TaskEvent[] } | null>(null);
   const [journal, setJournal] = useState<TaskEvent[] | null>(null);
   const [connected, setConnected] = useState(false);
@@ -122,7 +125,13 @@ export default function BoardPage() {
 
   async function openTask(task: Task) {
     if (!board) return;
-    const history = await boardApi.taskHistory(board.id, task.id).catch(() => []);
+    let history: TaskEvent[] = [];
+    try {
+      history = await boardApi.taskHistory(board.id, task.id);
+    } catch {
+      // окно всё равно открывается: параметры задачи можно править и без истории
+      showNotice("Не удалось загрузить историю задачи");
+    }
     setEditing({ task, history });
   }
 
@@ -219,6 +228,7 @@ export default function BoardPage() {
                 onDelete={handleDelete}
                 onAdd={(status) => setDialogStatus(status as TaskStatus)}
                 onOpen={openTask}
+                today={today}
               />
             ))}
           </div>

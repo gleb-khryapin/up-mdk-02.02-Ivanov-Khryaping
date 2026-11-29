@@ -41,6 +41,7 @@ function renderColumn(tasks: Task[]) {
         canDelete={false}
         onDelete={vi.fn()}
         onAdd={vi.fn()}
+        today={new Date(2026, 10, 29)}
       />
     </DndContext>,
   );

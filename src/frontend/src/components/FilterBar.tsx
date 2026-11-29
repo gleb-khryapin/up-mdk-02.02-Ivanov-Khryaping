@@ -1,12 +1,6 @@
 import type { User } from "../api/types";
-
-export interface BoardFilters {
-  assignee: string;
-  label: string;
-  due: string;
-}
-
-export const EMPTY_FILTERS: BoardFilters = { assignee: "", label: "", due: "" };
+import { EMPTY_FILTERS } from "./filters";
+import type { BoardFilters } from "./filters";
 
 interface Props {
   filters: BoardFilters;
