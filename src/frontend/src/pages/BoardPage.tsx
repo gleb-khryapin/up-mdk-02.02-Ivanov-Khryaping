@@ -1,8 +1,11 @@
 import { DndContext, PointerSensor, closestCorners, useSensor, useSensors } from "@dnd-kit/core";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { useCallback, useEffect, useState } from "react";
-import { authApi, boardApi } from "../api/client";
+import { authApi, boardApi, getToken } from "../api/client";
+import { useBoardSocket } from "../api/socket";
+import type { BoardMessage } from "../api/socket";
 import BoardColumn from "../components/BoardColumn";
+import { applyMove } from "../components/boardState";
 import FilterBar, { EMPTY_FILTERS } from "../components/FilterBar";
 import type { BoardFilters } from "../components/FilterBar";
 import HistoryList from "../components/HistoryList";
@@ -20,6 +23,8 @@ export default function BoardPage() {
   const [filters, setFilters] = useState<BoardFilters>(EMPTY_FILTERS);
   const [editing, setEditing] = useState<{ task: Task; history: TaskEvent[] } | null>(null);
   const [journal, setJournal] = useState<TaskEvent[] | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [online, setOnline] = useState(0);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -52,6 +57,27 @@ export default function BoardPage() {
     reload().catch(() => setNotice("Не удалось загрузить доску"));
   }, [reload]);
 
+  const ACTION_TEXT: Record<string, string> = {
+    created: "добавил задачу",
+    updated: "изменил задачу",
+    moved: "перенёс задачу",
+    deleted: "удалил задачу",
+  };
+
+  function handleSocket(message: BoardMessage) {
+    if (message.type === "presence") {
+      setOnline(message.online);
+      return;
+    }
+    // свои действия уже применены на экране, перечитываем доску только по чужим
+    if (message.user_id === user?.id) return;
+    reload().catch(() => undefined);
+    const author = users.find((u) => u.id === message.user_id)?.full_name ?? "Участник";
+    showNotice(`${author} ${ACTION_TEXT[message.action]} #${message.task_id}`);
+  }
+
+  useBoardSocket(boardId, getToken(), handleSocket, setConnected);
+
   function showNotice(text: string) {
     setNotice(text);
     window.setTimeout(() => setNotice(""), 4000);
@@ -77,9 +103,11 @@ export default function BoardPage() {
       : columnTasks.length;
 
     const previous = board;
+    // карточка встаёт на новое место сразу, не дожидаясь ответа сервера;
+    // при ошибке (например, лимит колонки) доска возвращается в прежнее состояние
     setBoard({
       ...board,
-      tasks: board.tasks.map((t) => (t.id === taskId ? { ...t, status: targetStatus } : t)),
+      tasks: applyMove(board.tasks, taskId, targetStatus, Math.max(0, position)),
     });
 
     try {
@@ -138,6 +166,17 @@ export default function BoardPage() {
           >
             Журнал
           </button>
+          <span
+            className={`flex items-center gap-1.5 text-xs ${connected ? "text-emerald-600" : "text-slate-400"}`}
+            title={
+              connected ? "Изменения участников приходят автоматически" : "Нет связи с сервером"
+            }
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${connected ? "bg-emerald-500" : "bg-slate-300"}`}
+            />
+            {connected ? `в сети: ${online}` : "не в сети"}
+          </span>
           <div className="text-right">
             <p className="text-sm font-medium">{user?.full_name}</p>
             <p className="text-xs text-slate-400">
