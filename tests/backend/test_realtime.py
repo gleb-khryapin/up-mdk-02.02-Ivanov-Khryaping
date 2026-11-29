@@ -115,3 +115,13 @@ def test_socket_releases_db_session(client, board, lead, db_session, monkeypatch
     with client.websocket_connect(_socket_url(board, lead["access_token"])) as socket:
         socket.receive_json()  # presence: соединение уже установлено и ещё открыто
         assert closed, "сессия должна быть закрыта до окончания соединения"
+
+
+def test_presence_decreases_when_participant_leaves(client, board, lead, developer):
+    with client.websocket_connect(_socket_url(board, lead["access_token"])) as first:
+        first.receive_json()
+        with client.websocket_connect(_socket_url(board, developer["access_token"])) as second:
+            second.receive_json()
+            first.receive_json()
+        # второй участник закрыл вкладку
+        assert first.receive_json() == {"type": "presence", "online": 1}
