@@ -93,7 +93,11 @@ class TaskMove(BaseModel):
     """Перенос карточки в другую колонку."""
 
     status: TaskStatus
-    position: int = 0
+    position: int = Field(default=0, ge=0)
+    before_id: int | None = Field(
+        default=None,
+        description="поставить перед этой задачей; важнее position, когда часть колонки скрыта фильтром",
+    )
 
 
 class TaskOut(BaseModel):

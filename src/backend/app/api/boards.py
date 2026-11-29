@@ -60,6 +60,23 @@ def _notify(
     background.add_task(hub.broadcast, board_id, message)
 
 
+def _position_before(db: Session, board_id: int, task: Task, data: TaskMove) -> int:
+    """Позиция «перед задачей before_id» среди всех карточек колонки, включая скрытые фильтром."""
+    before = db.get(Task, data.before_id)
+    if before is None or before.board_id != board_id or before.status != data.status or before.id == task.id:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "before_id должен указывать на другую задачу в целевой колонке",
+        )
+    column = (
+        db.query(Task)
+        .filter(Task.board_id == board_id, Task.status == data.status, Task.id != task.id)
+        .order_by(Task.position, Task.id)
+        .all()
+    )
+    return [t.id for t in column].index(before.id)
+
+
 def _get_task(db: Session, board_id: int, task_id: int) -> Task:
     task = db.get(Task, task_id)
     if task is None or task.board_id != board_id:
@@ -202,12 +219,16 @@ def move_task(
                 "Превышен лимит задач в колонке " + column.title + ": не больше " + str(column.wip_limit),
             )
 
+    target_position = data.position
+    if data.before_id is not None:
+        target_position = _position_before(db, board_id, task, data)
+
     old_status = task.status
     task.status = data.status
-    task.position = data.position
+    task.position = target_position
     db.flush()
     reorder_column(db, board_id, old_status)
-    reorder_column(db, board_id, data.status, moved_task_id=task.id, target_position=data.position)
+    reorder_column(db, board_id, data.status, moved_task_id=task.id, target_position=target_position)
     if old_status != data.status:
         audit_service.record(db, task, user, TaskAction.MOVED, "status", old_status, data.status)
     db.commit()

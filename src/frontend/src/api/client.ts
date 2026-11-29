@@ -6,6 +6,7 @@ const api = axios.create({
 });
 
 const TOKEN_KEY = "teamboard_token";
+const END_OF_COLUMN = 1_000_000;
 
 /**
  * Идентификатор вкладки. Сервер возвращает его в событиях WebSocket, и вкладка
@@ -69,9 +70,19 @@ export const boardApi = {
     api.post<Task>(`/boards/${boardId}/tasks`, payload).then((r) => r.data),
   updateTask: (boardId: number, taskId: number, payload: Partial<Task>) =>
     api.patch<Task>(`/boards/${boardId}/tasks/${taskId}`, payload).then((r) => r.data),
-  moveTask: (boardId: number, taskId: number, status: TaskStatus, position: number) =>
+  /**
+   * Перенос карточки. beforeId - задача, перед которой встать: при включённом фильтре
+   * интерфейс видит не все карточки колонки, и только сервер знает точную позицию.
+   * Без beforeId карточка уходит в конец колонки.
+   */
+  moveTask: (boardId: number, taskId: number, status: TaskStatus, beforeId: number | null) =>
     api
-      .patch<Task>(`/boards/${boardId}/tasks/${taskId}/move`, { status, position })
+      .patch<Task>(`/boards/${boardId}/tasks/${taskId}/move`, {
+        status,
+        // позиция больше числа карточек ставит задачу в конец колонки
+        position: beforeId === null ? END_OF_COLUMN : 0,
+        before_id: beforeId,
+      })
       .then((r) => r.data),
   deleteTask: (boardId: number, taskId: number) => api.delete(`/boards/${boardId}/tasks/${taskId}`),
   taskHistory: (boardId: number, taskId: number) =>

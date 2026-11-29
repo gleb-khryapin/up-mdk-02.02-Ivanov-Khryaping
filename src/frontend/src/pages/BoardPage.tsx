@@ -5,7 +5,7 @@ import { authApi, boardApi, CLIENT_ID, getToken } from "../api/client";
 import { isOwnChange, useBoardSocket } from "../api/socket";
 import type { BoardMessage } from "../api/socket";
 import BoardColumn from "../components/BoardColumn";
-import { applyMove } from "../components/boardState";
+import { applyMove, dropTarget } from "../components/boardState";
 import FilterBar from "../components/FilterBar";
 import { EMPTY_FILTERS } from "../components/filters";
 import type { BoardFilters } from "../components/filters";
@@ -94,30 +94,20 @@ export default function BoardPage() {
     if (!over || !board) return;
 
     const taskId = Number(active.id);
-    const task = board.tasks.find((t) => t.id === taskId);
-    if (!task) return;
-
-    const overTask = board.tasks.find((t) => t.id === Number(over.id));
-    const targetStatus = (overTask ? overTask.status : over.id) as TaskStatus;
-    if (!targetStatus) return;
-
-    const columnTasks = board.tasks
-      .filter((t) => t.status === targetStatus && t.id !== taskId)
-      .sort((a, b) => a.position - b.position);
-    const position = overTask
-      ? columnTasks.findIndex((t) => t.id === overTask.id)
-      : columnTasks.length;
+    if (!board.tasks.some((t) => t.id === taskId)) return;
+    const target = dropTarget(board.tasks, taskId, over.id);
+    if (!target) return;
 
     const previous = board;
     // карточка встаёт на новое место сразу, не дожидаясь ответа сервера;
     // при ошибке (например, лимит колонки) доска возвращается в прежнее состояние
     setBoard({
       ...board,
-      tasks: applyMove(board.tasks, taskId, targetStatus, Math.max(0, position)),
+      tasks: applyMove(board.tasks, taskId, target.status, target.position),
     });
 
     try {
-      await boardApi.moveTask(board.id, taskId, targetStatus, Math.max(0, position));
+      await boardApi.moveTask(board.id, taskId, target.status, target.beforeId);
       await reload();
     } catch (err: any) {
       setBoard(previous);

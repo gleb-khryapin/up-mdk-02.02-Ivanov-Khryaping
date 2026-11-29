@@ -31,3 +31,38 @@ export function applyMove(
   }
   return tasks.map((t) => updated.get(t.id) ?? t);
 }
+
+/** Куда бросили карточку: колонка, позиция среди видимых карточек и задача, перед которой встать. */
+export interface DropTarget {
+  status: TaskStatus;
+  position: number;
+  beforeId: number | null;
+}
+
+/**
+ * Разбирает результат перетаскивания. overId - это id карточки, на которую бросили,
+ * или статус колонки, если бросили на свободное место. Возвращает null, если
+ * карточку отпустили на ней самой: переносить нечего.
+ */
+export function dropTarget(
+  tasks: Task[],
+  taskId: number,
+  overId: string | number,
+): DropTarget | null {
+  const overTask = tasks.find((t) => t.id === Number(overId));
+  if (overTask?.id === taskId) return null;
+
+  const status = (overTask ? overTask.status : overId) as TaskStatus;
+  const column = tasks
+    .filter((t) => t.status === status && t.id !== taskId)
+    .sort((a, b) => a.position - b.position || a.id - b.id);
+
+  if (overTask) {
+    return {
+      status,
+      position: column.findIndex((t) => t.id === overTask.id),
+      beforeId: overTask.id,
+    };
+  }
+  return { status, position: column.length, beforeId: null };
+}

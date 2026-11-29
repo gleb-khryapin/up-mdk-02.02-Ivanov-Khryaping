@@ -86,3 +86,42 @@ def test_developer_can_move_own_task(client, board, lead_headers, dev_headers, d
     ).json()
 
     assert _move(client, board, dev_headers, task["id"], "in_progress").status_code == 200
+
+
+def test_move_before_task_counts_hidden_cards(client, board, lead_headers):
+    """Интерфейс при фильтре видит не все карточки, поэтому передаёт before_id, а не позицию."""
+    for title in ("Задача X", "Задача A", "Задача B", "Задача C"):
+        _create(client, board, lead_headers, title, status="review")
+    target = next(
+        t
+        for t in client.get(f"/api/boards/{board['id']}", headers=lead_headers).json()["tasks"]
+        if t["title"] == "Задача C"
+    )
+    moved = _create(client, board, lead_headers, "Задача D")
+
+    response = client.patch(
+        f"/api/boards/{board['id']}/tasks/{moved['id']}/move",
+        json={"status": "review", "position": 1, "before_id": target["id"]},
+        headers=lead_headers,
+    )
+    assert response.status_code == 200
+
+    detail = client.get(f"/api/boards/{board['id']}", headers=lead_headers).json()
+    review = sorted([t for t in detail["tasks"] if t["status"] == "review"], key=lambda t: t["position"])
+    assert [t["title"] for t in review] == ["Задача X", "Задача A", "Задача B", "Задача D", "Задача C"]
+
+
+def test_move_before_task_from_other_column_rejected(client, board, lead_headers):
+    other = _create(client, board, lead_headers, "В бэклоге")
+    moved = _create(client, board, lead_headers, "Переносимая")
+    response = client.patch(
+        f"/api/boards/{board['id']}/tasks/{moved['id']}/move",
+        json={"status": "todo", "before_id": other["id"]},
+        headers=lead_headers,
+    )
+    assert response.status_code == 422
+
+
+def test_negative_position_rejected(client, board, lead_headers):
+    task = _create(client, board, lead_headers, "Отрицательная позиция")
+    assert _move(client, board, lead_headers, task["id"], "todo", position=-1).status_code == 422
