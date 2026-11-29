@@ -2,11 +2,12 @@
 
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import can_edit_task, get_current_user, require_lead
 from app.core.database import get_db
+from app.core.realtime import hub
 from app.models.audit import TaskAction, TaskEvent
 from app.models.board import Board, Column, Task
 from app.models.user import User
@@ -33,6 +34,12 @@ def _get_board(db: Session, board_id: int) -> Board:
     if board is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Доска не найдена")
     return board
+
+
+def _notify(background: BackgroundTasks, board_id: int, action: str, task_id: int, user: User) -> None:
+    """Событие уходит подписчикам доски после ответа на запрос, когда изменения уже в базе."""
+    message = {"type": "task_changed", "action": action, "task_id": task_id, "user_id": user.id}
+    background.add_task(hub.broadcast, board_id, message)
 
 
 def _get_task(db: Session, board_id: int, task_id: int) -> Task:
@@ -88,6 +95,7 @@ def get_board(
 def create_task(
     board_id: int,
     data: TaskCreate,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -116,6 +124,7 @@ def create_task(
     audit_service.record(db, task, user, TaskAction.CREATED, "status", None, task.status)
     db.commit()
     db.refresh(task)
+    _notify(background, board_id, "created", task.id, user)
     return TaskOut.model_validate(task)
 
 
@@ -124,6 +133,7 @@ def update_task(
     board_id: int,
     task_id: int,
     data: TaskUpdate,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -142,6 +152,7 @@ def update_task(
 
     db.commit()
     db.refresh(task)
+    _notify(background, board_id, "updated", task.id, user)
     return TaskOut.model_validate(task)
 
 
@@ -150,6 +161,7 @@ def move_task(
     board_id: int,
     task_id: int,
     data: TaskMove,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -177,6 +189,7 @@ def move_task(
         audit_service.record(db, task, user, TaskAction.MOVED, "status", old_status, data.status)
     db.commit()
     db.refresh(task)
+    _notify(background, board_id, "moved", task.id, user)
     return TaskOut.model_validate(task)
 
 
@@ -184,6 +197,7 @@ def move_task(
 def delete_task(
     board_id: int,
     task_id: int,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(require_lead),
 ):
@@ -192,6 +206,7 @@ def delete_task(
     audit_service.record(db, task, user, TaskAction.DELETED, "status", task.status, None)
     db.delete(task)
     db.commit()
+    _notify(background, board_id, "deleted", task_id, user)
 
 
 @router.get("/{board_id}/tasks/{task_id}/history", response_model=list[TaskEventOut])
