@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import auth, boards
 from app.core.config import settings
 from app.core.database import Base, engine
-from app.models import Board, Column, Task, User  # noqa: F401  - нужны для создания таблиц
+from app.models import Board, Column, Task, TaskEvent, User  # noqa: F401  - нужны для создания таблиц
 
 
 @asynccontextmanager

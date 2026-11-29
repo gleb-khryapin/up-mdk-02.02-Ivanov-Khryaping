@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import can_edit_task, get_current_user, require_lead
 from app.core.database import get_db
+from app.models.audit import TaskAction, TaskEvent
 from app.models.board import Board, Column, Task
 from app.models.user import User
 from app.schemas.schemas import (
@@ -13,10 +14,12 @@ from app.schemas.schemas import (
     BoardOut,
     ColumnOut,
     TaskCreate,
+    TaskEventOut,
     TaskMove,
     TaskOut,
     TaskUpdate,
 )
+from app.services import audit_service
 from app.services.board_service import create_default_columns, next_position, reorder_column
 
 router = APIRouter(prefix="/boards", tags=["Доски"])
@@ -95,6 +98,8 @@ def create_task(
         position=next_position(db, board_id, data.status),
     )
     db.add(task)
+    db.flush()
+    audit_service.record(db, task, user, TaskAction.CREATED, "status", None, task.status)
     db.commit()
     db.refresh(task)
     return TaskOut.model_validate(task)
@@ -116,8 +121,10 @@ def update_task(
     if "assignee_id" in payload and not user.is_lead and payload["assignee_id"] not in (None, user.id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Назначать задачи другим может только тимлид")
 
+    before = audit_service.snapshot(task)
     for field, value in payload.items():
         setattr(task, field, value)
+    audit_service.record_changes(db, task, user, before)
 
     db.commit()
     db.refresh(task)
@@ -152,6 +159,8 @@ def move_task(
     db.flush()
     reorder_column(db, board_id, old_status)
     reorder_column(db, board_id, data.status, moved_task_id=task.id, target_position=data.position)
+    if old_status != data.status:
+        audit_service.record(db, task, user, TaskAction.MOVED, "status", old_status, data.status)
     db.commit()
     db.refresh(task)
     return TaskOut.model_validate(task)
@@ -166,5 +175,43 @@ def delete_task(
 ):
     """Удаление задачи. Доступно только тимлиду."""
     task = _get_task(db, board_id, task_id)
+    audit_service.record(db, task, user, TaskAction.DELETED, "status", task.status, None)
     db.delete(task)
     db.commit()
+
+
+@router.get("/{board_id}/tasks/{task_id}/history", response_model=list[TaskEventOut])
+def task_history(
+    board_id: int,
+    task_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """История одной задачи, от новых событий к старым."""
+    _get_task(db, board_id, task_id)
+    events = (
+        db.query(TaskEvent)
+        .filter(TaskEvent.board_id == board_id, TaskEvent.task_id == task_id)
+        .order_by(TaskEvent.id.desc())
+        .all()
+    )
+    return [TaskEventOut.model_validate(e) for e in events]
+
+
+@router.get("/{board_id}/history", response_model=list[TaskEventOut])
+def board_history(
+    board_id: int,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    """Журнал действий по всей доске, включая удалённые задачи."""
+    _get_board(db, board_id)
+    events = (
+        db.query(TaskEvent)
+        .filter(TaskEvent.board_id == board_id)
+        .order_by(TaskEvent.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return [TaskEventOut.model_validate(e) for e in events]
