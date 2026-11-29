@@ -14,6 +14,14 @@ import TaskDialog from "../components/TaskDialog";
 import { useAuth } from "../context/AuthContext";
 import type { BoardDetail, Task, TaskEvent, TaskStatus, User } from "../api/types";
 
+/** Подписи действий для уведомления о чужих изменениях. */
+const ACTION_TEXT: Record<string, string> = {
+  created: "добавил задачу",
+  updated: "изменил задачу",
+  moved: "перенёс задачу",
+  deleted: "удалил задачу",
+};
+
 export default function BoardPage() {
   const { user, logout } = useAuth();
   const [boardId, setBoardId] = useState<number | null>(null);
@@ -59,13 +67,6 @@ export default function BoardPage() {
   useEffect(() => {
     reload().catch(() => setNotice("Не удалось загрузить доску"));
   }, [reload]);
-
-  const ACTION_TEXT: Record<string, string> = {
-    created: "добавил задачу",
-    updated: "изменил задачу",
-    moved: "перенёс задачу",
-    deleted: "удалил задачу",
-  };
 
   function handleSocket(message: BoardMessage) {
     if (message.type === "presence") {
