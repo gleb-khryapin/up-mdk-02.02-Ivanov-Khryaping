@@ -125,3 +125,19 @@ def test_presence_decreases_when_participant_leaves(client, board, lead, develop
             first.receive_json()
         # второй участник закрыл вкладку
         assert first.receive_json() == {"type": "presence", "online": 1}
+
+
+def test_broken_connection_is_dropped_on_broadcast():
+    """Клиент, пропавший без закрытия соединения, удаляется при первой же рассылке."""
+    import asyncio
+
+    from app.core.realtime import BoardHub
+
+    class BrokenSocket:
+        async def send_json(self, message):
+            raise RuntimeError("соединение потеряно")
+
+    hub = BoardHub()
+    hub._connections[1].add(BrokenSocket())
+    asyncio.run(hub.broadcast(1, {"type": "presence", "online": 1}))
+    assert hub.online(1) == 0
