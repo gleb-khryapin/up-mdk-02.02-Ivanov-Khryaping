@@ -62,7 +62,9 @@ def create_board(data: BoardCreate, db: Session = Depends(get_db), user: User = 
 @router.get("/{board_id}", response_model=BoardDetail)
 def get_board(
     board_id: int,
-    assignee: str | None = Query(None, description="id исполнителя или none - без исполнителя"),
+    assignee: str | None = Query(
+        None, pattern=r"^(\d+|none)$", description="id исполнителя или none - без исполнителя"
+    ),
     label: str | None = Query(None, description="метка задачи"),
     due: DueFilter | None = Query(None, description="срок: overdue, today, week, none"),
     db: Session = Depends(get_db),
