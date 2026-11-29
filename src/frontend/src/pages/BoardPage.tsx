@@ -94,7 +94,13 @@ export default function BoardPage() {
 
   async function openTask(task: Task) {
     if (!board) return;
-    const history = await boardApi.taskHistory(board.id, task.id).catch(() => []);
+    let history: TaskEvent[] = [];
+    try {
+      history = await boardApi.taskHistory(board.id, task.id);
+    } catch {
+      // окно всё равно открывается: параметры задачи можно править и без истории
+      showNotice("Не удалось загрузить историю задачи");
+    }
     setEditing({ task, history });
   }
 
