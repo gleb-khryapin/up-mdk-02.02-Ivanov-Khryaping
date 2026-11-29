@@ -3,7 +3,7 @@
 import enum
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -24,9 +24,11 @@ class TaskEvent(Base):
     """
 
     __tablename__ = "task_events"
+    # история задачи выбирается по доске и задаче; этот же индекс обслуживает журнал доски
+    __table_args__ = (Index("ix_task_events_board_task", "board_id", "task_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    board_id: Mapped[int] = mapped_column(ForeignKey("boards.id"), index=True)
+    board_id: Mapped[int] = mapped_column(ForeignKey("boards.id"))
     task_id: Mapped[int] = mapped_column(Integer)
     task_title: Mapped[str] = mapped_column(String(255))
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))

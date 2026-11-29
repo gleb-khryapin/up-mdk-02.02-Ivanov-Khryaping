@@ -1,5 +1,7 @@
 """Журнал действий: история перемещений и изменений задач."""
 
+from sqlalchemy import inspect
+
 
 def _create(client, board, headers, title="Задача для журнала", **extra):
     response = client.post(
@@ -127,3 +129,11 @@ def test_board_history_respects_limit(client, board, lead_headers):
         f"/api/boards/{board['id']}/history", params={"limit": 2}, headers=lead_headers
     ).json()
     assert len(events) == 2
+
+
+def test_events_have_composite_index(db_session):
+    """История задачи выбирается по доске и задаче - для этого нужен составной индекс."""
+    indexes = inspect(db_session.get_bind()).get_indexes("task_events")
+    assert {"name": "ix_task_events_board_task", "column_names": ["board_id", "task_id"]} in [
+        {"name": index["name"], "column_names": index["column_names"]} for index in indexes
+    ]
