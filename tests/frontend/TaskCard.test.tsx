@@ -30,7 +30,12 @@ function renderCard(props: Partial<React.ComponentProps<typeof TaskCard>> = {}) 
   render(
     <DndContext>
       <SortableContext items={[task.id]}>
-        <TaskCard task={task} canDelete={props.canDelete ?? false} onDelete={onDelete} />
+        <TaskCard
+          task={task}
+          canDelete={props.canDelete ?? false}
+          onDelete={onDelete}
+          today={new Date(2026, 10, 29)}
+        />
       </SortableContext>
     </DndContext>,
   );

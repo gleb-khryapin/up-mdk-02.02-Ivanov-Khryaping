@@ -27,9 +27,12 @@ interface Props {
   canDelete: boolean;
   onDelete: (task: Task) => void;
   onOpen?: (task: Task) => void;
+  /** Текущая дата передаётся снаружи: рендер не должен зависеть от момента вызова. */
+  today: Date;
 }
 
-export default function TaskCard({ task, canDelete, onDelete, onOpen }: Props) {
+export default function TaskCard({ task, canDelete, onDelete, onOpen, today }: Props) {
+  const due = dueState(task, today);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
   });
@@ -87,10 +90,10 @@ export default function TaskCard({ task, canDelete, onDelete, onOpen }: Props) {
             ))}
             {task.due_date && (
               <span
-                className={`text-[11px] px-1.5 py-0.5 rounded ${DUE_STYLE[dueState(task, new Date())]}`}
-                title={dueState(task, new Date()) === "overdue" ? "Срок прошёл" : "Срок"}
+                className={`text-[11px] px-1.5 py-0.5 rounded ${DUE_STYLE[due]}`}
+                title={due === "overdue" ? "Срок прошёл" : "Срок"}
               >
-                {dueState(task, new Date()) === "overdue" ? "просрочено " : "до "}
+                {due === "overdue" ? "просрочено " : "до "}
                 {formatDue(task.due_date)}
               </span>
             )}

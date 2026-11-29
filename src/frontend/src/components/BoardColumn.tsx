@@ -10,9 +10,18 @@ interface Props {
   onDelete: (task: Task) => void;
   onAdd: (status: string) => void;
   onOpen?: (task: Task) => void;
+  today: Date;
 }
 
-export default function BoardColumn({ column, tasks, canDelete, onDelete, onAdd, onOpen }: Props) {
+export default function BoardColumn({
+  column,
+  tasks,
+  canDelete,
+  onDelete,
+  onAdd,
+  onOpen,
+  today,
+}: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: column.status });
   const overLimit = column.wip_limit != null && tasks.length >= column.wip_limit;
 
@@ -56,6 +65,7 @@ export default function BoardColumn({ column, tasks, canDelete, onDelete, onAdd,
               canDelete={canDelete}
               onDelete={onDelete}
               onOpen={onOpen}
+              today={today}
             />
           ))}
         </SortableContext>
